@@ -1,0 +1,79 @@
+basePath: /
+definitions:
+  main.ChatRequest:
+    properties:
+      query:
+        type: string
+    type: object
+  main.ChatResponse:
+    properties:
+      answer:
+        type: string
+    type: object
+host: localhost:8080
+info:
+  contact: {}
+  description: This is a RAG Chatbot server using Gemini API.
+  title: Go RAG Chatbot API
+  version: "1.0"
+paths:
+  /chat:
+    post:
+      consumes:
+      - application/json
+      description: Ask a question about the uploaded document.
+      parameters:
+      - description: Query
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/main.ChatRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.ChatResponse'
+        "400":
+          description: Bad Request
+          schema:
+            type: string
+        "500":
+          description: Internal Server Error
+          schema:
+            type: string
+      summary: Chat with Document
+      tags:
+      - rag
+  /upload:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Uploads a PDF file for ingestion.
+      parameters:
+      - description: PDF File
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: File uploaded and processed successfully
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            type: string
+        "500":
+          description: Internal Server Error
+          schema:
+            type: string
+      summary: Upload PDF
+      tags:
+      - rag
+swagger: "2.0"

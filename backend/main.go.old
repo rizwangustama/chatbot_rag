@@ -1,0 +1,302 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+
+	"rag_chatbot_go/auth"
+	"rag_chatbot_go/db"
+	_ "rag_chatbot_go/docs"
+	"rag_chatbot_go/rag"
+
+	"github.com/joho/godotenv"
+	"github.com/rs/cors"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
+	httpSwagger "github.com/swaggo/http-swagger"
+)
+
+var ragService *rag.RAGService
+
+// @title           Go RAG Chatbot API
+// @version         1.0
+// @description     This is a RAG Chatbot server using Gemini for Embeddings and Groq for Generation.
+// @host            localhost:8080
+// @BasePath        /
+
+func main() {
+	// Configure Zerolog
+	log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stderr})
+
+	geminiKey := os.Getenv("GEMINI_API_KEY")
+	groqKey := os.Getenv("GROQ_API_KEY")
+
+	if geminiKey == "" || groqKey == "" {
+		if err := godotenv.Load(); err != nil {
+			log.Warn().Msg("No .env file found")
+		}
+		geminiKey = os.Getenv("GEMINI_API_KEY")
+		groqKey = os.Getenv("GROQ_API_KEY")
+	}
+
+	if geminiKey == "" {
+		log.Fatal().Msg("GEMINI_API_KEY environment variable is not set")
+	}
+	if groqKey == "" {
+		log.Fatal().Msg("GROQ_API_KEY environment variable is not set")
+	}
+
+	// Initialize DB
+	db.InitDB()
+
+	// Initialize Auth (Google SSO)
+	auth.InitAuth()
+
+	ragService = rag.NewRAGService(geminiKey, groqKey)
+
+	mux := http.NewServeMux()
+	// Auth Routes
+	mux.HandleFunc("/auth/google/login", auth.HandleGoogleLogin)
+	mux.HandleFunc("/auth/google/callback", auth.HandleGoogleCallback)
+	mux.HandleFunc("/auth/request-otp", auth.RateLimitMiddleware(auth.HandleRequestOTP))
+	mux.HandleFunc("/auth/verify-otp", auth.RateLimitMiddleware(auth.HandleVerifyOTP))
+
+	// Protected Routes (Auth + Rate Limit)
+	mux.HandleFunc("/upload", auth.AuthMiddleware(auth.RateLimitMiddleware(handleUpload)))
+	mux.HandleFunc("/chat", auth.AuthMiddleware(auth.RateLimitMiddleware(handleChat)))
+
+	// Session Management
+	mux.HandleFunc("/chat/sessions", auth.AuthMiddleware(auth.RateLimitMiddleware(handleGetSessions)))
+	mux.HandleFunc("/chat/session/new", auth.AuthMiddleware(auth.RateLimitMiddleware(handleCreateSession)))
+	mux.HandleFunc("/chat/session/delete", auth.AuthMiddleware(auth.RateLimitMiddleware(handleDeleteSession)))
+	mux.HandleFunc("/chat/session/messages", auth.AuthMiddleware(auth.RateLimitMiddleware(handleGetSessionMessages)))
+
+	mux.HandleFunc("/swagger/", httpSwagger.WrapHandler)
+
+	// Setup CORS
+	c := cors.New(cors.Options{
+		AllowedOrigins: []string{"http://localhost:5173", "http://localhost:3000"},
+		AllowedMethods: []string{"GET", "POST", "DELETE", "OPTIONS"},
+		AllowedHeaders: []string{"Authorization", "Content-Type"},
+	})
+
+	handler := c.Handler(mux)
+
+	log.Info().Msg("Server starting at http://localhost:8080")
+	if err := http.ListenAndServe(":8080", handler); err != nil {
+		log.Fatal().Err(err).Msg("Server failed to start")
+	}
+}
+
+// @Summary      Upload PDF
+// @Description  Uploads a PDF file for ingestion.
+// @Tags         rag
+// @Accept       multipart/form-data
+// @Produce      plain
+// @Param        file formData file true "PDF File"
+// @Success      200 {string} string "File uploaded and processed successfully"
+// @Failure      400 {string} string "Bad Request"
+// @Failure      500 {string} string "Internal Server Error"
+// @Router       /upload [post]
+func handleUpload(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" {
+		auth.RespondJSON(w, false, "Method not allowed", nil, http.StatusMethodNotAllowed)
+		return
+	}
+
+	// 10MB max
+	r.ParseMultipartForm(10 << 20)
+
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		log.Error().Err(err).Msg("Error retrieving file")
+		auth.RespondJSON(w, false, "Error retrieving file", nil, http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+
+	// Save temp file
+	tempFile := filepath.Join(os.TempDir(), header.Filename)
+	out, err := os.Create(tempFile)
+	if err != nil {
+		log.Error().Err(err).Msg("Error saving file")
+		auth.RespondJSON(w, false, "Error saving file", nil, http.StatusInternalServerError)
+		return
+	}
+	defer out.Close()
+	io.Copy(out, file)
+
+	// Process PDF
+	err = ragService.IngestPDF(tempFile)
+	if err != nil {
+		log.Error().Err(err).Msg("Ingestion error")
+		auth.RespondJSON(w, false, "Error processing PDF: "+err.Error(), nil, http.StatusInternalServerError)
+		return
+	}
+
+	log.Info().Str("filename", header.Filename).Msg("File uploaded and processed successfully")
+	auth.RespondJSON(w, true, "File uploaded and processed successfully", nil, http.StatusOK)
+}
+
+type ChatRequest struct {
+	Query string `json:"query"`
+}
+
+type ChatResponse struct {
+	Answer string `json:"answer"`
+}
+
+// @Summary      Chat with Document
+// @Description  Ask a question about the uploaded document.
+// @Tags         rag
+// @Accept       json
+// @Produce      json
+// @Param        request body ChatRequest true "Query"
+// @Success      200 {object} ChatResponse
+// @Failure      400 {string} string "Bad Request"
+// @Failure      500 {string} string "Internal Server Error"
+// @Router       /chat [post]
+func handleChat(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" {
+		auth.RespondJSON(w, false, "Method not allowed", nil, http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req struct {
+		Query     string `json:"query"`
+		SessionID uint   `json:"session_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.RespondJSON(w, false, "Invalid request", nil, http.StatusBadRequest)
+		return
+	}
+
+	answer, err := ragService.AnswerQuery(req.Query)
+	if err != nil {
+		log.Error().Err(err).Msg("Chat error")
+		auth.RespondJSON(w, false, "Error generating answer", nil, http.StatusInternalServerError)
+		return
+	}
+
+	email := r.Context().Value("user_email").(string)
+
+	// Check if this is the first message in session
+	go func() {
+		count, _ := db.GetSessionMessageCount(req.SessionID)
+		if count == 0 {
+			// Auto-set title from first query (max 50 chars)
+			title := req.Query
+			if len(title) > 50 {
+				title = title[:47] + "..."
+			}
+			db.UpdateSessionTitle(email, req.SessionID, title)
+		}
+
+		// Save messages
+		db.SaveMessage(email, req.SessionID, "user", req.Query)
+		db.SaveMessage(email, req.SessionID, "bot", answer)
+	}()
+
+	log.Info().Str("query", req.Query).Msg("Answer generated")
+	auth.RespondJSON(w, true, "Answer generated", ChatResponse{Answer: answer}, http.StatusOK)
+}
+
+func handleGetSessions(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "GET" {
+		auth.RespondJSON(w, false, "Method not allowed", nil, http.StatusMethodNotAllowed)
+		return
+	}
+
+	email := r.Context().Value("user_email").(string)
+	sessions, err := db.GetUserSessions(email)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to fetch sessions")
+		auth.RespondJSON(w, false, "Failed to fetch sessions", nil, http.StatusInternalServerError)
+		return
+	}
+
+	auth.RespondJSON(w, true, "Sessions fetched", sessions, http.StatusOK)
+}
+
+func handleCreateSession(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" {
+		auth.RespondJSON(w, false, "Method not allowed", nil, http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req struct {
+		Title string `json:"title"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.RespondJSON(w, false, "Invalid request", nil, http.StatusBadRequest)
+		return
+	}
+
+	email := r.Context().Value("user_email").(string)
+	session, err := db.CreateSession(email, req.Title)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to create session")
+		auth.RespondJSON(w, false, err.Error(), nil, http.StatusBadRequest)
+		return
+	}
+
+	auth.RespondJSON(w, true, "Session created", session, http.StatusOK)
+}
+
+func handleDeleteSession(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "DELETE" {
+		auth.RespondJSON(w, false, "Method not allowed", nil, http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req struct {
+		SessionID uint `json:"session_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		auth.RespondJSON(w, false, "Invalid request", nil, http.StatusBadRequest)
+		return
+	}
+
+	email := r.Context().Value("user_email").(string)
+	err := db.DeleteSession(email, req.SessionID)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to delete session")
+		auth.RespondJSON(w, false, "Failed to delete session", nil, http.StatusInternalServerError)
+		return
+	}
+
+	auth.RespondJSON(w, true, "Session deleted", nil, http.StatusOK)
+}
+
+func handleGetSessionMessages(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "GET" {
+		auth.RespondJSON(w, false, "Method not allowed", nil, http.StatusMethodNotAllowed)
+		return
+	}
+
+	sessionIDStr := r.URL.Query().Get("session_id")
+	if sessionIDStr == "" {
+		auth.RespondJSON(w, false, "session_id required", nil, http.StatusBadRequest)
+		return
+	}
+
+	var sessionID uint
+	if _, err := fmt.Sscanf(sessionIDStr, "%d", &sessionID); err != nil {
+		auth.RespondJSON(w, false, "Invalid session_id", nil, http.StatusBadRequest)
+		return
+	}
+
+	email := r.Context().Value("user_email").(string)
+	messages, err := db.GetSessionMessages(email, sessionID)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to fetch messages")
+		auth.RespondJSON(w, false, "Failed to fetch messages", nil, http.StatusInternalServerError)
+		return
+	}
+
+	auth.RespondJSON(w, true, "Messages fetched", messages, http.StatusOK)
+}
