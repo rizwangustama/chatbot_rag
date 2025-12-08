@@ -4,65 +4,76 @@
 
 @layer base {
   :root {
+    /* Gemini Light Mode */
     --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    /* #FFFFFF */
+    --foreground: 240 10% 3.9%;
+    /* #09090b */
 
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 240 10% 3.9%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
+    --popover-foreground: 240 10% 3.9%;
 
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
+    --primary: 212 100% 45%;
+    /* Standard Blue */
+    --primary-foreground: 0 0% 98%;
 
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 240 4.8% 95.9%;
+    /* #F4F4F5 (Muted Grey for User Bubble) */
+    --secondary-foreground: 240 5.9% 10%;
 
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted: 240 4.8% 95.9%;
+    --muted-foreground: 240 3.8% 46.1%;
 
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
+    --accent: 240 4.8% 95.9%;
+    --accent-foreground: 240 5.9% 10%;
 
     --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive-foreground: 0 0% 98%;
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
+    --border: 240 5.9% 90%;
+    --input: 240 5.9% 90%;
+    --ring: 240 10% 3.9%;
 
-    --radius: 0.5rem;
+    --radius: 1.5rem;
+    /* Pill shape standard */
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
+    /* Gemini Dark Mode */
+    --background: 240 0% 7.84%;
+    /* #131314 (Gemini Dark) */
+    --foreground: 0 0% 98%;
 
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
+    --card: 240 0% 11.7%;
+    /* #1E1F20 (Surface) */
+    --card-foreground: 0 0% 98%;
 
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
+    --popover: 240 0% 11.7%;
+    --popover-foreground: 0 0% 98%;
 
-    --primary: 210 40% 98%;
+    --primary: 217 91% 60%;
     --primary-foreground: 222.2 47.4% 11.2%;
 
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
+    --secondary: 240 0% 18%;
+    /* Dark Surface for User Bubble */
+    --secondary-foreground: 0 0% 98%;
 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted: 240 0% 15%;
+    --muted-foreground: 240 5% 64.9%;
 
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
+    --accent: 240 0% 18%;
+    --accent-foreground: 0 0% 98%;
 
     --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive-foreground: 0 0% 98%;
 
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
+    --border: 240 3.7% 20%;
+    /* Subtle dark border */
+    --input: 240 3.7% 20%;
+    --ring: 240 4.9% 83.9%;
   }
 }
 
@@ -72,6 +83,74 @@
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground min-h-screen selection:bg-blue-100 dark:selection:bg-blue-900/40 text-sm;
+    font-family: "Google Sans", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  }
+
+  /* Thin scrollbars for modern look */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-muted-foreground/20 rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-muted-foreground/40;
+  }
+}
+
+/* Gemini Utility Classes */
+@layer utilities {
+  .gemini-gradient-text {
+    background: linear-gradient(74deg, #4285F4 0%, #9B72CB 9%, #D96570 20%, #D96570 24%, #9B72CB 35%, #4285F4 44%, #9B72CB 50%, #D96570 56%, #131314 81%, #131314 100%);
+    background-size: 400% 100%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    color: transparent;
+    /* Fallback */
+  }
+
+  .dark .gemini-gradient-text {
+    background: linear-gradient(74deg, #4285F4 0%, #9B72CB 9%, #D96570 20%, #D96570 24%, #9B72CB 35%, #4285F4 44%, #9B72CB 50%, #D96570 56%, #FFFFFF 81%, #FFFFFF 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+
+  .gemini-input-shadow {
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.05);
+    /* Light */
+  }
+
+  .dark .gemini-input-shadow {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+  }
+}
+
+/* Glass/Acrylic Utility Classes */
+@layer utilities {
+  .glass {
+    /* Acrylic Material */
+    @apply bg-card/60 backdrop-blur-md border border-border/50 shadow-sm;
+  }
+
+  .glass-panel {
+    /* Mica Alt Material */
+    @apply bg-card/50 backdrop-blur-2xl border border-border/50;
+  }
+
+  .glass-header {
+    @apply bg-background/70 backdrop-blur-md border-b border-border/40;
+  }
+
+  .glass-input {
+    @apply bg-input/50 backdrop-blur-sm border-transparent focus:bg-background focus:border-primary/50 transition-all;
   }
 }

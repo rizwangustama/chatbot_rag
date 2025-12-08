@@ -7,6 +7,8 @@ import Input from '@/components/ui/input/Input.vue'
 import Card from '@/components/ui/card/Card.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import { Loader2 } from 'lucide-vue-next'
+import Logo from '@/assets/logo.png'
+import LogoDark from '@/assets/logo-dark.png'
 
 const router = useRouter()
 const API_URL = 'http://localhost:8080'
@@ -63,61 +65,92 @@ const verifyOTP = async () => {
 
 <template>
   <div class="flex min-h-screen w-full items-center justify-center bg-background px-4">
-    <div class="absolute right-4 top-4">
+    <div class="absolute right-6 top-6">
       <ThemeToggle />
     </div>
 
-    <Card class="w-full max-w-md p-8 space-y-8">
-      <div class="space-y-2 text-center">
-        <h1 class="text-3xl font-bold tracking-tight">Welcome Back</h1>
-        <p class="text-sm text-muted-foreground">Sign in to your account to continue</p>
+    <!-- Gemini Style Card: Minimal, Borderless/Subtle, Clean -->
+    <Card class="w-full max-w-md p-10 space-y-10 border-none shadow-none bg-transparent sm:bg-card sm:shadow-sm sm:border sm:border-border/50 rounded-2xl">
+      <div class="space-y-3 text-center flex flex-col items-center">
+         <!-- Robot Logo -->
+        <div class="relative group cursor-pointer mb-2">
+           <img :src="Logo" class="w-40 block dark:hidden" alt="Gemini Logo" />
+           <img :src="LogoDark" class="w-40 hidden dark:block" alt="Gemini Logo" />
+        </div>
+
+        <!-- Gemini Gradient Title -->
+        <h1 class="text-4xl font-normal tracking-tight text-foreground pb-1">Welcome</h1>
+        <p class="text-base text-muted-foreground">Sign in to continue</p>
       </div>
 
       <div class="space-y-4">
-        <Button variant="outline" class="w-full" @click="loginWithGoogle">
-          <svg class="mr-2 h-4 w-4" aria-hidden="true" focusable="false" data-prefix="fab" data-icon="google" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 488 512"><path fill="currentColor" d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 123 24.5 166.3 64.9l-67.5 64.9C258.5 52.6 94.3 116.6 94.3 256c0 86.5 69.1 156.6 153.7 156.6 98.2 0 135-70.4 140.8-106.9H248v-85.3h236.1c2.3 12.7 3.9 24.9 3.9 41.4z"></path></svg>
-          Sign in with Google
+        <Button variant="outline" class="w-full h-12 rounded-full border-border/60 hover:bg-accent hover:border-border/80 text-foreground font-normal relative" @click="loginWithGoogle">
+          <svg class="mr-3 h-5 w-5 absolute left-6" aria-hidden="true" focusable="false" data-prefix="fab" data-icon="google" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 488 512"><path fill="currentColor" d="M488 261.8C488 403.3 391.1 504 248 504 110.8 504 0 393.2 0 256S110.8 8 248 8c66.8 0 123 24.5 166.3 64.9l-67.5 64.9C258.5 52.6 94.3 116.6 94.3 256c0 86.5 69.1 156.6 153.7 156.6 98.2 0 135-70.4 140.8-106.9H248v-85.3h236.1c2.3 12.7 3.9 24.9 3.9 41.4z"></path></svg>
+          <span class="flex-1">Sign in with Google</span>
         </Button>
       </div>
 
-      <div class="relative">
+      <div class="relative py-2">
         <div class="absolute inset-0 flex items-center">
-          <span class="w-full border-t" />
+          <span class="w-full border-t border-border/40" />
         </div>
         <div class="relative flex justify-center text-xs uppercase">
-          <span class="bg-background px-2 text-muted-foreground">Or continue with email</span>
+          <span class="bg-card px-2 text-muted-foreground font-medium tracking-wide">Or with email</span>
         </div>
       </div>
 
-      <div class="space-y-4">
+      <div class="space-y-6">
         <div v-if="step === 1" class="space-y-4">
           <div class="space-y-2">
-            <label class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70" for="email">Email</label>
-            <Input id="email" v-model="email" type="email" placeholder="name@example.com" />
+            <!-- Floating Label Style Input (Simulated with placeholder for now to keep simple) -->
+            <Input 
+                id="email" 
+                v-model="email" 
+                type="email" 
+                placeholder="Email address" 
+                class="h-12 px-6 rounded-lg border-border/60 bg-transparent focus-visible:ring-2 focus-visible:ring-primary/50 text-base"
+             />
           </div>
-          <Button class="w-full" @click="requestOTP" :disabled="loading">
-            <Loader2 v-if="loading" class="mr-2 h-4 w-4 animate-spin" />
-            <span v-else>Send Code</span>
-          </Button>
+          <div class="flex justify-end">
+             <Button class="rounded-full px-8 h-12 font-medium" @click="requestOTP" :disabled="loading">
+                <Loader2 v-if="loading" class="mr-2 h-4 w-4 animate-spin" />
+                <span v-else>Next</span>
+            </Button>
+          </div>
         </div>
 
-        <div v-else class="space-y-4">
-           <div class="space-y-2">
-            <div class="flex items-center justify-between">
-                <label class="text-sm font-medium leading-none" for="otp">OTP Code</label>
-                 <button @click="step = 1" class="text-xs text-primary hover:underline">Change Email</button>
-            </div>
-            <p class="text-xs text-muted-foreground">Code sent to {{ email }}</p>
-            <Input id="otp" v-model="otp" type="text" placeholder="123456" class="text-center tracking-widest text-lg" />
-          </div>
-          <Button class="w-full" @click="verifyOTP" :disabled="loading">
-             <Loader2 v-if="loading" class="mr-2 h-4 w-4 animate-spin" />
-             <span v-else>Verify & Login</span>
-          </Button>
+        <div v-else class="space-y-6">
+           <div class="space-y-2 text-center">
+             <p class="text-sm text-muted-foreground">Enter the code sent to <span class="font-medium text-foreground">{{ email }}</span></p>
+             <button @click="step = 1" class="text-xs text-primary hover:underline">Change Email</button>
+           </div>
+
+           <div class="flex justify-center">
+                <Input 
+                    id="otp" 
+                    v-model="otp" 
+                    type="text" 
+                    placeholder="• • • • • •" 
+                    class="h-12 w-48 text-center text-2xl tracking-[0.5em] rounded-lg border-border/60 bg-transparent focus-visible:ring-2 focus-visible:ring-primary/50 font-mono" 
+                />
+           </div>
+
+           <div class="flex flex-col gap-3">
+              <Button class="w-full h-12 rounded-full font-medium" @click="verifyOTP" :disabled="loading">
+                 <Loader2 v-if="loading" class="mr-2 h-4 w-4 animate-spin" />
+                 <span v-else>Verify</span>
+              </Button>
+           </div>
         </div>
         
-        <p v-if="status" class="text-center text-sm text-muted-foreground animate-pulse">{{ status }}</p>
+        <p v-if="status" class="text-center text-sm text-red-500 animate-pulse">{{ status }}</p>
       </div>
     </Card>
+
+    <div class="absolute bottom-6 text-xs text-muted-foreground flex gap-4">
+        <a href="#" class="hover:underline">Privacy</a>
+        <a href="#" class="hover:underline">Terms</a>
+        <a href="#" class="hover:underline">Help</a>
+    </div>
   </div>
 </template>
